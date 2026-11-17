@@ -51,7 +51,7 @@ submit_test_job() {
         $ACCOUNT_FLAG -J "pytest-$n" -o "$TEST_RUNS_DIR/%x.out" << EOF
 #!/bin/bash
 cd \$GPAW_HOME
-$launcher -m pytest -v --import-mode=importlib -o cache_dir=\$PYTEST_CACHE \$GPAW_TESTDIR ${IGNORE_FLAGS[@]}
+$launcher -m pytest -m gpu -v --import-mode=importlib -o cache_dir=\$PYTEST_CACHE \$GPAW_TESTDIR ${IGNORE_FLAGS[@]}
 EOF
 }
 
