@@ -43,6 +43,7 @@ From: gpaw_cpu_base.sif
     # GPAW 26.7 tests have a bug that is incompatible with pytest >=9.1. Fixed in newer GPAW versions
     $PIP_INSTALL pytest==9.0.3
     $PIP_INSTALL pybind11==3.0.2 --upgrade
+    $PIP_INSTALL mpi4py==4.1.2
     $PIP_INSTALL ase=={{ ASE_VERSION }}
     cd /opt
     git clone --depth=1 -b {{ GPAW_VERSION }} https://gitlab.com/gpaw/gpaw.git
