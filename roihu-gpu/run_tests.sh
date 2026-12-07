@@ -22,7 +22,7 @@ cd "$TEST_RUNS_DIR"
 # GPAW installation doesn't ship properly packaged unit tests.
 # Workaround: clone the repo at the correct release tag and run tests from there.
 # For pytest we need --import-mode=importlib to prevent issues with conftest import
-GPAW_TAG=26.7.0
+GPAW_TAG=26.11.0
 if [[ ! -d gpaw ]]; then
     git clone --depth 1 -b "$GPAW_TAG" https://gitlab.com/gpaw/gpaw.git
 fi

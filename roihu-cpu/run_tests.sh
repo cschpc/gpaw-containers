@@ -22,13 +22,15 @@ cd "$TEST_RUNS_DIR"
 # GPAW installation doesn't ship properly packaged unit tests.
 # Workaround: clone the repo at the correct release tag and run tests from there.
 # For pytest we need --import-mode=importlib to prevent issues with conftest import
-GPAW_TAG=26.7.0
+GPAW_TAG=26.11.0
 if [[ ! -d gpaw ]]; then
     git clone --depth 1 -b "$GPAW_TAG" https://gitlab.com/gpaw/gpaw.git
 fi
 
 export GPAW_HOME=$PWD/gpaw
 export GPAW_TESTDIR=$GPAW_HOME/gpaw/test
+# Relative to $GPAW_HOME
+GPAW_TESTDIR_REL=gpaw/test
 cd ..
 
 export PYTEST_CACHE=$TEST_RUNS_DIR/pytest_cache
@@ -60,26 +62,42 @@ echo "Submitted GPW file generation job: $GPWJOB"
 
 ###
 
-# Ignore tests that are known to fail for GPAW 26.7
+# Ignore tests that are known to fail for GPAW 26.11. Should get fixed upstream eventually so check again in the next version
 IGNORE_FLAGS=(
-    '--ignore=$GPAW_TESTDIR/test_mpi_enabledness.py'
-    '--ignore=$GPAW_TESTDIR/lrtddft/test_placzek_profeta_albrecht.py'
-    '--ignore=$GPAW_TESTDIR/sjm/test_cavitylike.py'
-    '--ignore=$GPAW_TESTDIR/etdm/test_etdm_er_localize.py'
-    '--ignore=$GPAW_TESTDIR/elph/test_supercell.py'
-    '--ignore=$GPAW_TESTDIR/xc/test_lxc_fhc.py'
-    # Fails due to tolerances?.
-    '--deselect=$GPAW_TESTDIR/tddft/test_molecule.py::test_dipole_moment_values'
-    # Some dftd3 tests fail with certain rank counts. Unfortunate because because these are our checks for DFTD3 bindings.
-    # But at least we don't have to skip all of them.
-    '--deselect=$GPAW_TESTDIR/test_d3_extension.py::test_d3_extensions[mode0-parallel1]'
-    '--deselect=$GPAW_TESTDIR/test_d3_extension.py::test_d3_extensions[mode0-parallel2]'
+    # Fail in serial due to tolerances. FP Imprecision due to Zen5 FMA compounds too much:
+    "--deselect=$GPAW_TESTDIR_REL/tddft/test_molecule.py::test_dipole_moment_values"
+    "--deselect=$GPAW_TESTDIR_REL/test_eigensolver.py::test_eigensolver[etdm-fdpw-Al-pw]"
+    # Fail with 2 ranks:
+    #"--deselect=$GPAW_TESTDIR_REL/gllb/test_diamond.py::test_gllb_diamond"
+    #"--deselect=$GPAW_TESTDIR_REL/gllb/test_variants.py::test_wrappers"
+    #"--deselect=$GPAW_TESTDIR_REL/parallel/test_davidson_scalapack.py::test_davidson_scalapack_eigenvalues"
+    #"--deselect=$GPAW_TESTDIR_REL/pw/test_si_stress_libvdwxc.py::test_pw_si_stress_libvdwxc_gga"
+    #"--deselect=$GPAW_TESTDIR_REL/gllb/test_variants.py::test_eigenvalues[GLLB]"
+    # Fail with 4 ranks:
+    #"--deselect=$GPAW_TESTDIR_REL/hubbard/test_hubbard_U.py::test_Hubbard_U"
+    #"--deselect=$GPAW_TESTDIR_REL/gllb/test_gllbghost.py::test_gllbghost"
+    # Fail with 8 ranks:
+    #"--deselect=$GPAW_TESTDIR_REL/lrtddft/test_excited_state.py::test_unequal_parralel_work"
+
+    # "--ignore=$GPAW_TESTDIR/test_mpi_enabledness.py"
+    # "--ignore=$GPAW_TESTDIR/lrtddft/test_placzek_profeta_albrecht.py"
+    # "--ignore=$GPAW_TESTDIR/sjm/test_cavitylike.py"
+    # "--ignore=$GPAW_TESTDIR/etdm/test_etdm_er_localize.py"
+    # "--ignore=$GPAW_TESTDIR/elph/test_supercell.py"
+    # "--ignore=$GPAW_TESTDIR/xc/test_lxc_fhc.py"
+    # # Fails due to tolerances?.
+    # "--deselect=$GPAW_TESTDIR_REL/tddft/test_molecule.py::test_dipole_moment_values"
+    # # Some dftd3 tests fail with certain rank counts. Unfortunate because because these are our checks for DFTD3 bindings.
+    # # But at least we don't have to skip all of them.
+    # "--deselect=$GPAW_TESTDIR_REL/test_d3_extension.py::test_d3_extensions[mode0-parallel1]"
+    # "--deselect=$GPAW_TESTDIR_REL/test_d3_extension.py::test_d3_extensions[mode0-parallel2]"
 )
 
 # Submit full test suite run with n MPI tasks, held until the GPW job succeeds
 submit_test_job() {
     local n=$1
     local mem launcher
+    # More memory needed, the default of 1G per task is not enough for some tests
     if [[ "$n" -eq 1 ]]; then
         mem=8G
         launcher="python"
