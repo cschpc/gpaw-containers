@@ -97,6 +97,9 @@ EOF
     spack add py-numpy@2.4
     spack add py-scipy@1.17
 
+    git checkout upstream/pinned -- repos/spack_repo/builtin/packages/py_mpi4py
+    spack add py-mpi4py@4.1.2
+
     git checkout upstream/pinned -- repos/spack_repo/builtin/packages/libxc
     spack add libxc@7.1.2+fhc ~fortran
     spack add libvdwxc@0.5.0+mpi
