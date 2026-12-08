@@ -64,9 +64,11 @@ echo "Submitted GPW file generation job: $GPWJOB"
 
 # Ignore tests that are known to fail for GPAW 26.11. Should get fixed upstream eventually so check again in the next version
 IGNORE_FLAGS=(
-    # Fail in serial due to tolerances. FP Imprecision due to Zen5 FMA compounds too much:
+    # These 2 fail due to tolerances. Fixed in https://gitlab.com/gpaw/gpaw/-/merge_requests/3645
     "--deselect=$GPAW_TESTDIR_REL/tddft/test_molecule.py::test_dipole_moment_values"
     "--deselect=$GPAW_TESTDIR_REL/test_eigensolver.py::test_eigensolver[etdm-fdpw-Al-pw]"
+    # Has MPI race condition: https://gitlab.com/gpaw/gpaw/-/work_items/1644
+    "--deselect=$GPAW_TESTDIR_REL/lrtddft/test_placzek_profeta_albrecht.py::test_lrtddft_placzek_profeta_albrecht"
     # Fail with 2 ranks:
     #"--deselect=$GPAW_TESTDIR_REL/gllb/test_diamond.py::test_gllb_diamond"
     #"--deselect=$GPAW_TESTDIR_REL/gllb/test_variants.py::test_wrappers"
