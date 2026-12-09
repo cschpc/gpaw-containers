@@ -64,6 +64,11 @@ smoke_test ase -h
 smoke_test python -c "import tkinter"
 # Check DFT4-Python-ASE bindings
 smoke_test python -c "import dftd4; from dftd4.ase import DFTD4; print(f'DFTD4 {dftd4.__version__}')"
+# Check that we never end up loading two copies of libmpi (eg. one from host and one from container).
+# See check_mpi_consistency.py for details
+smoke_test python "$SCRIPT_DIR/check_mpi_consistency.py"
+smoke_test gpaw python "$SCRIPT_DIR/check_mpi_consistency.py"
+GPAW_MPI_BACKEND=cgpaw smoke_test gpaw python "$SCRIPT_DIR/check_mpi_consistency.py"
 
 echo "==> Submitting test suite."
 ./run_tests.sh "$SLURM_ACCOUNT"
