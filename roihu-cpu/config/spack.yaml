@@ -62,9 +62,6 @@ spack:
       buildable: false
     openmpi:
       buildable: false
-      externals:
-      - spec: openmpi@5.0.10
-        prefix: /appl/soft/spack/core/v2026_03/x86_64/gcc152_ec/install_dir/zen5/gcc-15.2.0/openmpi@5.0.10-jtu4ml
     blas:
       buildable: false
     openblas:
@@ -79,9 +76,6 @@ spack:
       buildable: false
     fftw:
       buildable: false
-      externals:
-      - spec: fftw@3.3.10+openmp
-        prefix: /appl/soft/spack/core/v2026_03/x86_64/gcc152_ec/install_dir/zen5/gcc-15.2.0/fftw@3.3.10-gafrwz
 
     knem:
       buildable: false
