@@ -16,8 +16,7 @@ spack:
       # Keep in sync with VIEW_DIR in the container .def
       root: /gpaw_container/view
       link: all
-      # Hardlink instead of symlink to avoid issues with Python venvs
-      link_type: hardlink
+      link_type: symlink
 
   specs:
     # Add core deps to the environment. These should come from upstream directly.

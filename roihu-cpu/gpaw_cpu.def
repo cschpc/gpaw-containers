@@ -36,8 +36,8 @@ From: gpaw_cpu_base.sif
     # Store the constraint file in a sensible location so that users can make use of it too.
     python -m pip list --format=freeze | grep -E '^(numpy|scipy|mpi4py)' | tee {{ CONFIG_DIR }}/constraints.txt
 
-    # Internal shorthand that applies the constraint:
-    PIP_INSTALL="python -m pip install --constraint {{ CONFIG_DIR }}/constraints.txt"
+    # Internal shorthand that applies the constraint and suppressess a harmless warning:
+    PIP_INSTALL="python -m pip install --constraint {{ CONFIG_DIR }}/constraints.txt --root-user-action"
 
     $PIP_INSTALL pip setuptools packaging --upgrade
     $PIP_INSTALL pytest
