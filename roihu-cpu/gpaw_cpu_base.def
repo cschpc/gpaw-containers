@@ -127,7 +127,7 @@ EOF
 # Activate module environment and load default modules
 . /opt/activate.sh
 export _SPACK_GPAW_VIEW_DIR={{ VIEW_DIR }}
-# Setting PYTHONHOME allows Python venvs to build upon the Spack view even if it's symlinked
+# Setting PYTHONHOME allows Python venvs to build upon the Spack view even if it's symlinked (correctly uses site-packages from the view)
 export PYTHONHOME={{ VIEW_DIR }}
 export PATH={{ VIEW_DIR }}/bin:$PATH
 export LIBRARY_PATH={{ VIEW_DIR }}/lib:{{ VIEW_DIR }}/lib64:$LIBRARY_PATH

@@ -16,6 +16,9 @@ spack:
       # Keep in sync with VIEW_DIR in the container .def
       root: /gpaw_container/view
       link: all
+      # Use symlinked view. Good because it avoids duplicate copies of eg. libmpi which we definitely don't want to load twice.
+      # Bad because symlinks don't play nicely with Python venvs CPython resolves the links and ends up in Spack's actual installation location,
+      # and it doesn't find site-packages from there. Fix is to set PYTHONHOME accordingly; done in container %environment block.
       link_type: symlink
 
   specs:
