@@ -15,7 +15,7 @@ spack:
     default:
       root: /gpaw_container/view
       link: all
-      link_type: hardlink
+      link_type: symlink
 
   specs:
     # Add core deps to the environment. These should come from upstream directly.

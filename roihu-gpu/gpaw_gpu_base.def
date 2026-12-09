@@ -120,6 +120,7 @@ EOF
 # Activate module environment and load default modules
 . /opt/activate.sh
 export _SPACK_GPAW_VIEW_DIR={{ VIEW_DIR }}
+export PYTHONHOME={{ VIEW_DIR }}
 export PATH={{ VIEW_DIR }}/bin:$PATH
 export LIBRARY_PATH={{ VIEW_DIR }}/lib:{{ VIEW_DIR }}/lib64:$LIBRARY_PATH
 export LD_LIBRARY_PATH={{ VIEW_DIR }}/lib:{{ VIEW_DIR }}/lib64:$LD_LIBRARY_PATH
