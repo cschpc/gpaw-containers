@@ -28,7 +28,7 @@ From: gpaw_gpu_base.sif
 
     # Constrain numpy/pip versions
     python -m pip list --format=freeze | grep -E '^(numpy|scipy)' | tee {{ CONFIG_DIR }}/constraints.txt
-    PIP_INSTALL="python -m pip install --constraint {{ CONFIG_DIR }}/constraints.txt"
+    PIP_INSTALL="python -m pip install --constraint {{ CONFIG_DIR }}/constraints.txt --root-user-action=ignore"
 
     $PIP_INSTALL pip setuptools packaging --upgrade
     $PIP_INSTALL pytest
