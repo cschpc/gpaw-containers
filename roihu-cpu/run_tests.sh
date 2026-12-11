@@ -5,97 +5,103 @@
 
 set -euo pipefail
 
-# This is a bit messy because GPAW's parallel launcher is broken. Setting GPAW_MPI_BACKEND=cgpaw seems to be broken,
-# so we have to use `srun gpaw python` which _naturally_ doesn't work with ntasks==1.
+# Companion job script, resolved next to this script
+PYTEST_JOB_SCRIPT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/pytest_job.sh"
 
+# --- SLURM account ----------------------------------------------------------
 SLURM_ACCOUNT=${1:-${SLURM_ACCOUNT:-}}
 if [[ -z "$SLURM_ACCOUNT" ]]; then
     echo "Warning: No SLURM account specified. Pass it as the first argument or set \$SLURM_ACCOUNT." >&2
+else
+    export SBATCH_ACCOUNT="$SLURM_ACCOUNT"
 fi
-ACCOUNT_FLAG=""
-[[ -n "$SLURM_ACCOUNT" ]] && ACCOUNT_FLAG="-A $SLURM_ACCOUNT"
 
-export TEST_RUNS_DIR=$PWD/testruns
-mkdir -p "$TEST_RUNS_DIR"
-cd "$TEST_RUNS_DIR"
-
-# GPAW installation doesn't ship properly packaged unit tests.
-# Workaround: clone the repo at the correct release tag and run tests from there.
-# For pytest we need --import-mode=importlib to prevent issues with conftest import
-GPAW_TAG=26.7.0
+# --- GPAW sources -----------------------------------------------------------
+# GPAW installation doesn't ship packaged unit tests; clone the repo at the
+# release tag and run tests from there.
+GPAW_TAG=26.11.0
 if [[ ! -d gpaw ]]; then
     git clone --depth 1 -b "$GPAW_TAG" https://gitlab.com/gpaw/gpaw.git
 fi
-
-export GPAW_HOME=$PWD/gpaw
-export GPAW_TESTDIR=$GPAW_HOME/gpaw/test
-cd ..
-
-export PYTEST_CACHE=$TEST_RUNS_DIR/pytest_cache
-
-# Generate GPW files and capture its job ID (dependency for full test runs). Takes ~13mins.
-# This is mostly no-op if the GPW files have already been cached. Clear PYTEST_CACHE directory if you need to force recomputation
-GPWJOB=$(sbatch --parsable -p small -t 00:30:00 --nodes=1 --ntasks-per-node=1 --mem-per-cpu=4G \
-    $ACCOUNT_FLAG -J gpwfiles -o "$TEST_RUNS_DIR/%x.out" << EOF
-#!/bin/bash
-cd \$GPAW_HOME
-python -m pytest -v --import-mode=importlib -o cache_dir=\$PYTEST_CACHE \$GPAW_TESTDIR/test_generate_gpwfiles.py
-EOF
-)
-echo "Submitted GPW file generation job: $GPWJOB"
+export GPAW_HOME=$PWD/gpaw/gpaw   # so $GPAW_HOME/test is the test dir
 
 
-### FOR REFERENCE: A "raw" version of the above that does not use Tykky wrappers:
+# --- Run directory ----------------------------------------------------------
+TEST_RUNS_DIR=testruns
+mkdir -p "$TEST_RUNS_DIR"
+cd "$TEST_RUNS_DIR"
 
-# BIND_ARGS=$(csc-common-bind)
-# GPWJOB=$(sbatch --parsable -p small -t 00:30:00 --nodes=1 --ntasks-per-node=1 --mem-per-cpu=4G \
-#     $ACCOUNT_FLAG -J gpwfiles -o "$TEST_RUNS_DIR/%x.out" << EOF
-# #!/bin/bash
-# srun apptainer run --bind="$BIND_ARGS" gpaw_cpu.sif bash -c '
-#     cd \$GPAW_HOME
-#     python -m pytest -v -o cache_dir=\$PYTEST_CACHE \$GPAW_HOME/gpaw/test/test_generate_gpwfiles.py
-# '
-# EOF
-# )
+gpaw info
 
-###
+# --- pytest configuration ---------------------------------------------------
+export PYTEST_CACHE_DIR=$PWD/pytest_cache
+export PYTEST_CMD="python -m pytest --import-mode=importlib"
 
-# Ignore tests that are known to fail for GPAW 26.7
-IGNORE_FLAGS=(
-    '--ignore=$GPAW_TESTDIR/test_mpi_enabledness.py'
-    '--ignore=$GPAW_TESTDIR/lrtddft/test_placzek_profeta_albrecht.py'
-    '--ignore=$GPAW_TESTDIR/sjm/test_cavitylike.py'
-    '--ignore=$GPAW_TESTDIR/etdm/test_etdm_er_localize.py'
-    '--ignore=$GPAW_TESTDIR/elph/test_supercell.py'
-    '--ignore=$GPAW_TESTDIR/xc/test_lxc_fhc.py'
-    # Fails due to tolerances?.
-    '--deselect=$GPAW_TESTDIR/tddft/test_molecule.py::test_dipole_moment_values'
-    # Some dftd3 tests fail with certain rank counts. Unfortunate because because these are our checks for DFTD3 bindings.
-    # But at least we don't have to skip all of them.
-    '--deselect=$GPAW_TESTDIR/test_d3_extension.py::test_d3_extensions[mode0-parallel1]'
-    '--deselect=$GPAW_TESTDIR/test_d3_extension.py::test_d3_extensions[mode0-parallel2]'
-)
+# The list of test files
+export TEST_FILE_LIST=$PWD/test_files.txt
+if [ ! -f "$TEST_FILE_LIST" ]; then
+    find "$GPAW_HOME/test" -name 'test_*.py' | sort > "$TEST_FILE_LIST"
+    echo "Wrote test file list: $TEST_FILE_LIST ($(wc -l < "$TEST_FILE_LIST") files)"
+else
+    echo "Using existing test file list: $TEST_FILE_LIST ($(wc -l < "$TEST_FILE_LIST") files)"
+fi
 
-# Submit full test suite run with n MPI tasks, held until the GPW job succeeds
-submit_test_job() {
-    local n=$1
-    local mem launcher
-    if [[ "$n" -eq 1 ]]; then
-        mem=8G
-        launcher="python"
-    else
-        mem=4G
-        launcher="srun python -m gpaw python"
-    fi
-    sbatch -p small --nodes=1 --ntasks-per-node="$n" --mem-per-cpu="$mem" -t 04:00:00 \
-        $ACCOUNT_FLAG -J "pytest-$n" -o "$TEST_RUNS_DIR/%x.out" \
-        --dependency=afterok:"$GPWJOB" << EOF
-#!/bin/bash
-cd \$GPAW_HOME
-$launcher -m pytest -v --import-mode=importlib -o cache_dir=\$PYTEST_CACHE \$GPAW_TESTDIR ${IGNORE_FLAGS[@]}
-EOF
-}
+# --- Generate gpw files to cache --------------------------------------------
+dependency=
+if [ ! -d "$PYTEST_CACHE_DIR" ]; then
+    jobid=$(
+        sbatch --parsable \
+            -p small \
+            --nodes=1 \
+            --ntasks-per-node=1 \
+            --cpus-per-task=1 \
+            --mem-per-cpu=4G \
+            -t 01:00:00 \
+            -J generate-gpwfiles \
+            -o generate-gpwfiles-%j.out \
+            --wrap="srun gpaw $PYTEST_CMD -v \
+                $GPAW_HOME/test/test_generate_gpwfiles.py \
+                -o cache_dir=$PYTEST_CACHE_DIR"
+    )
+    dependency="--dependency=afterok:$jobid"
+    echo "Submitted job $jobid: gpw files"
+else
+    echo "Using existing GPW files in $PYTEST_CACHE_DIR"
+fi
+
+# --- Submit tests -----------------------------------------------------------
+nchunks=${nchunks:-20}  # concurrent file-chunks (= sruns) per job
+conf="-p small -t 00:15:00"
+# conf="-p test -t 00:15:00"
 
 for n in 1 2 4 8; do
-    submit_test_job "$n"
+# for n in 8; do
+    # Targeted test debug mode to run only selected tests: Set PYTEST_TARGET
+    # export PYTEST_TARGET="$GPAW_HOME/test/test_eigensolver.py::test_eigensolver[etdm-fdpw-Al-pw]"
+    if [ -n "${PYTEST_TARGET:-}" ]; then
+        nchunks=1
+        jobname="pytest-target-cpu-$n"
+    else
+        jobname="pytest-cpu-$n"
+    fi
+    ntasks=$(( n * nchunks ))
+    jobid=$(
+        sbatch --parsable \
+        $dependency $conf \
+        --ntasks="$ntasks" \
+        --cpus-per-task=1 \
+        --mem-per-cpu=4G \
+        -J "$jobname" \
+        -o "%x-%j.out" \
+        "$PYTEST_JOB_SCRIPT" "$n" "$nchunks"
+    )
+    rm -f "$jobname.out"
+    ln -s "$jobname-$jobid.out" "$jobname.out"
+    if [ -n "${PYTEST_TARGET:-}" ]; then
+        echo "Submitted job $jobid: world size $n, only testing '$PYTEST_TARGET'"
+    else
+        echo "Submitted job $jobid: world size $n, $nchunks chunks, $ntasks tasks"
+        echo "grep '^0: .*passed' $TEST_RUNS_DIR/$jobname-$jobid-???/pytest.log"
+    fi
+    echo "less $TEST_RUNS_DIR/$jobname-$jobid.out"
 done
